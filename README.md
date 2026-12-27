@@ -1,137 +1,153 @@
-# [casdoor.ai](https://turalyon.docs.kumose.cc) [![Build and Deploy](https://github.com/kumo-docs/turalyon/actions/workflows/master.yml/badge.svg)](https://github.com/kumo-docs/turalyon/actions/workflows/master.yml)
+# Turalyon
 
-The configuration and documentation of Turalyon website: <https://turalyon.docs.kumose.cc/>.
+[![Build and Deploy](https://github.com/kumo-docs/turalyon/actions/workflows/master.yml/badge.svg)](https://github.com/kumo-docs/turalyon/actions/workflows/master.yml)
 
-Turalyon website is built using [Docusaurus](https://docusaurus.io/) and deployed by [GitHub Actions](https://github.com/kumo-docs/turalyon/actions/workflows/master.yml).
+**Turalyon** is an independently maintained documentation project by Kumo, forked from the open-source documentation project of [Casdoor](https://github.com/casdoor/website).
+
+Documentation website: <https://turalyon.docs.kumose.cc/>
+
+## Project Origin and Licensing Boundaries
+
+Turalyon is an independent fork of the open-source documentation project of [Casdoor](https://github.com/casdoor/website), maintained independently by Kumo.
+
+This project exists to support Kumo's independent development, modularization, and reuse of open-source documentation infrastructure. It is not an official Casdoor project, product, or commercial offering.
+
+### Open-Source Scope
+
+This repository is limited to materials covered by their applicable open-source licenses.
+
+It does not include Casdoor Enterprise Edition (EE), proprietary components, commercially restricted source code, or any commercial licensing rights associated with Casdoor.
+
+The existence of this repository does not grant users or contributors any rights to Casdoor Enterprise Edition, commercial features, trademarks, services, or other proprietary materials.
+
+### Commercial Licensing and Responsibility
+
+Turalyon is an independently maintained open-source documentation project. **It does not provide, distribute, sublicense, or replace any Casdoor commercial or enterprise offering.**
+
+If you require Casdoor Enterprise Edition features, commercial licensing, or commercial support, you must contact Casdoor directly and obtain the appropriate license or services from Casdoor.
+
+Users and contributors are solely responsible for ensuring that their use, modification, distribution, and commercialization of this repository comply with the applicable licenses and third-party rights.
+
+Kumo does not represent Casdoor, act as its licensing agent, or assume responsibility for Casdoor's commercial products, licensing arrangements, or services.
+
+### Independent Maintenance
+
+This project is independently maintained by Kumo. Its relationship with Casdoor is limited to the open-source origins of the project and the applicable licenses governing the original materials.
+
+Original copyright notices, attribution requirements, and license obligations remain applicable to their respective materials. Third-party dependencies are governed by their own licenses.
+
+## Technology Stack
+
+- [Docusaurus](https://docusaurus.io/)
+- [React](https://react.dev/)
+- [GitHub Actions](https://github.com/features/actions)
 
 ## Get Started
 
 ### Requirements
 
-1. [Git](https://git-scm.com/downloads)
-2. [Node.js](https://nodejs.org/en/download/): 20 or above (LTS)
-3. [Yarn](https://classic.yarnpkg.com/en/docs/install): please use Yarn 1
+- [Git](https://git-scm.com/)
+- [Node.js](https://nodejs.org/) 20+ LTS
+- [Yarn](https://classic.yarnpkg.com/) 1.x
 
-### Running Locally
+### Installation
 
-1. `git clone https://github.com/kumo-docs/turalyon.git`
-2. `cd turalyon`
-3. `yarn install`: install dependencies.
-4. `yarn start`: starting the development server.
+Clone the repository:
+
+```bash
+git clone https://github.com/kumo-docs/turalyon.git
+cd turalyon
+```
+
+Install dependencies:
+
+```bash
+yarn install
+```
+
+Start the development server:
+
+```bash
+yarn start
+```
+
+The documentation website will be available at `http://localhost:3000`.
 
 ## Contributing
 
-You can contribute to the documentation site in different ways: [Documentation Writing](#documentation-writing), [Translation](#translation), [Website Development](#website-development).
+Contributions are welcome. You can help improve Turalyon in several ways:
+
+- **Documentation Writing:** Improve existing documentation or add new content.
+- **Translation:** Help maintain and improve translated documentation.
+- **Website Development:** Improve the documentation website, components, and infrastructure.
+
+Please ensure that contributions comply with the applicable open-source licenses and do not introduce proprietary or commercially restricted materials.
 
 ### Documentation Writing
 
-For the configuration of the sidebar, you can refer to [Sidebar](https://docusaurus.io/docs/sidebar).
+Documentation pages use Markdown or MDX.
 
-For the features that you may use when writing documents, please refer to [Markdown Features](https://docusaurus.io/docs/markdown-features).
+Example frontmatter:
 
-A standard document should look like this:
-
-````md
+```yaml
 ---
-title: Title
-description: description
-keywords: [keyword1, keyword2]
-authors: [GitHub username]
+title: Page Title
+description: Page description
 ---
+```
 
-## Headers
+Please follow the existing documentation structure and conventions.
 
-Only h2 and h3 will be in the TOC by default, so h1 is not recommended to use.
+### Markdown Linting
 
-### h3
-
-content
-
-#### h4
-
-content
-
-````
-
-We use [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli) to lint the markdown and mdx files, you can use the following command to fix basic errors and get a list of document issues:
+Run the Markdown linter before submitting changes:
 
 ```bash
 yarn lint:md
 ```
 
-If you write docs using VSCode, Sublime, or Vim/Neovim, you can install the [extension](https://github.com/DavidAnson/markdownlint#related) to get better lint experience.
+### Admonitions
 
-#### Caution
-
-##### Admonitions
-
-You can add [Admonitions](https://docusaurus.io/docs/markdown-features/admonitions) in the documentation, but please leave two blank lines like this:
+Docusaurus admonitions are supported:
 
 ```md
-:::info Title
+:::note
+This is a note.
+:::
 
-Title is optional
+:::tip
+This is a tip.
+:::
 
+:::warning
+This is a warning.
 :::
 ```
 
-##### JSX
+### JSX Components
 
-You can use JSX in documents, such as the [Tabs](https://docusaurus.io/docs/markdown-features/tabs) component provided by Docusaurus, but to keep translation tools from breaking the code ([mdx-solutions](https://docusaurus.io/docs/i18n/crowdin#mdx-solutions)), please wrap the JSX code:
+The documentation supports JSX components, including Tabs.
 
-````md
-```mdx-code-block
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
-```
-
-```mdx-code-block
-<Tabs>
-<TabItem value="go" label="Go">
-```
-
-content
-
-```mdx-code-block
-</TabItem>
-<TabItem value="java" label="Java">
-```
-
-content
-
-```mdx-code-block
-</TabItem>
-</Tabs>
-```
-
-````
+When translating documentation, preserve JSX component names, properties, and structural syntax. Do not translate component identifiers or modify their behavior.
 
 ### Translation
 
-[Crowdin](https://crowdin.com/project/casdoor-website) and [Docusaurus i18n](https://docusaurus.io/docs/i18n/introduction) is used for Turalyon website's translation.
+Turalyon uses the Docusaurus i18n system.
 
-Please note that some sentences do not require translation or need to be translated according to our regulations:
+Translation contributions should preserve the original document structure, frontmatter, links, code blocks, and JSX components.
 
-- Please do not translate strings like `:::note`, `:::tip`, wrong translation may cause typographical error([casdoor-website#305](https://github.com/kumo-docs/turalyon/issues/305)).
+The existing Crowdin translation workflow may be used where applicable.
 
-- You may see some sentences containing `{}`, like:
+## Website Development
 
-```text
-At our {repoLink}, browse and submit {issueLink} or {prLink} for bugs you find or any new features you may want implemented.
-```
+For more information about the documentation framework and development workflow, see:
 
-Please do not translate `{repoLink}` or `{issueLink}` or any similar words, they are [interpolation placeholders](https://docusaurus.io/docs/docusaurus-core#translate-props).
+- [Docusaurus Documentation](https://docusaurus.io/docs)
+- [Docusaurus i18n](https://docusaurus.io/docs/i18n/introduction)
+- [Docusaurus Deployment](https://docusaurus.io/docs/deployment)
 
-- Please don't translate sentences like `authors: [truralyon]`.
+## License
 
-### Website Development
+This project follows the applicable open-source licenses of its original materials. See [LICENSE](./LICENSE) for details.
 
-See [Creating Pages](https://docusaurus.io/docs/creating-pages) to learn how to create a page.
-
-See [Styling and Layout](https://docusaurus.io/docs/styling-layout) to learn how to modify styles.
-
-See [Swizzling](https://docusaurus.io/docs/swizzling) to learn how to modify Docusaurus built-in components.
-
-## LICENSE
-
-[Apache-2.0 license](./LICENSE).
+Original copyright notices and license requirements must be preserved. Third-party dependencies remain subject to their respective licenses.
