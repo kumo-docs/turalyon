@@ -13,8 +13,8 @@ module.exports = {
   trailingSlash: true,
   onBrokenLinks: "warn",
   favicon: "/brand/favicon/favicon.png",
-  organizationName: "turalyon", // Usually your GitHub org/user name.
-  projectName: "casdoor-website", // Usually your repo name.
+  organizationName: "kumo-docs", // Usually your GitHub org/user name.
+  projectName: "turalyon", // Usually your repo name.
   i18n: {
     defaultLocale: "en",
     locales: ["en", "es", "fr", "de", "ja", "zh", "pt", "uk"],
