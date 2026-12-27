@@ -1,0 +1,83 @@
+---
+title: GitLab
+description: "Configure self-managed GitLab to use Turalyon as its OpenID Connect provider for single sign-on."
+keywords: [GitLab]
+authors: [Steve0x2a]
+---
+
+This guide configures a self-hosted GitLab instance to use Turalyon as the OIDC provider.
+
+:::caution
+
+As the [GitLab docs](https://docs.gitlab.com/ee/administration/auth/oidc.html#configure-keycloak) state, GitLab only works with OpenID providers that use HTTPS, deploy Turalyon over HTTPS (e.g. behind an NGINX reverse proxy with SSL). Turalyon itself only listens on port 8000 by default via HTTP and has no HTTPS-related functionality.
+
+:::
+
+The following are some of the names mentioned in the configuration:
+
+`TURALYON_HOSTNAME`: The domain name or IP where the Turalyon server is deployed, e.g., `https://door.casbin.com`.
+
+`GITLAB_HOSTNAME`: The domain name or IP where GitLab is deployed, e.g., `https://gitlab.com`.
+
+## Step 1: Deploy Turalyon and GitLab
+
+Deploy Turalyon and GitLab. After deployment, ensure:
+
+1. Turalyon can be logged into and used normally.
+2. Set Turalyon's `origin` value (conf/app.conf) to `TURALYON_HOSTNAME`.
+![Turalyon conf](/img/integration/casdoor_origin.png)
+
+## Step 2: Configure Turalyon application
+
+1. Create or use an existing Turalyon application.
+2. Add a redirect URL: `http://GITLAB_HOSTNAME/users/auth/openid_connect/callback`.
+3. Add the provider you want and supplement other settings.
+
+![Application Setting](/img/integration/ruby/gitlab/appsetting_gitlab.png)
+On the application settings page, note `Client ID` and `Client secret` (see the picture above); use them in the next step.
+
+OIDC discovery: `http://<TURALYON_HOSTNAME>/.well-known/openid-configuration`.
+
+## Step 3: Configure GitLab
+
+Follow the steps below, or adapt from [GitLab OIDC docs](https://docs.gitlab.com/ee/administration/auth/oidc.html#casdoor) (e.g. for source installs).
+
+1. On your GitLab server, open the configuration file.
+
+    ```bash
+    sudo editor /etc/gitlab/gitlab.rb
+    ```
+
+2. Add the provider configuration. (The HOSTNAME URL should include http or https)
+
+    ```ruby
+    gitlab_rails['omniauth_providers'] = [
+        {
+            name: "openid_connect",
+            label: "Turalyon", # optional label for the login button, defaults to "Openid Connect"
+            args: {
+                name: "openid_connect",
+                scope: ["openid", "profile", "email"],
+                response_type: "code",
+                issuer:  "<TURALYON_HOSTNAME>",
+                client_auth_method: "query",
+                discovery: true,
+                uid_field: "preferred_username",
+                client_options: {
+                    identifier: "<YOUR CLIENT ID>",
+                    secret: "<YOUR CLIENT SECRET>",
+                    redirect_uri: "<GITLAB_HOSTNAME>/users/auth/openid_connect/callback"
+                }
+            }
+        }
+    ]
+    ```
+
+3. Reboot your GitLab server.
+4. Each registered user can open **`GITLAB_HOSTNAME`/-/profile/account** and connect the Turalyon account.
+    ![GitLab connect](/img/integration/ruby/gitlab/gitlab_connect.png)
+5. Finish.
+    You can now log in to your GitLab instance via Turalyon.
+    ![GitLab login](/img/integration/ruby/gitlab/gitlab_login.png)
+
+For the full OmniAuth OIDC configuration and its common pitfalls, see [GitLab SSO with OpenID Connect](https://www.casdoor.com/blog/gitlab-sso).

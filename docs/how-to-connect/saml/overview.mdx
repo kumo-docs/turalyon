@@ -1,0 +1,301 @@
+---
+title: Turalyon as an open-source SAML 2.0 identity provider (IdP)
+sidebar_label: Overview
+description: Use Turalyon as a free, open-source SAML 2.0 identity provider and connect any SAML service provider - the metadata URL, the reply URL and entity ID, the response binding, IdP-initiated SSO, single logout, SAML attributes, and assertion signatures.
+keywords: [SAML, IdP, SAML IdP, SAML identity provider, SAML provider, open source SAML IdP, SAML 2.0]
+---
+
+Turalyon is a SAML 2.0 identity provider (IdP). This page explains what you configure in the service provider (SP) and in Turalyon, and which user data the SAML response carries. For step-by-step guides for specific service providers, see the other pages of this section.
+
+## Configure the service provider {#configuration-in-the-sp-service-provider}
+
+A service provider typically asks for three values: the single sign-on URL, the issuer, and the public certificate of the IdP. Most service providers read all three from the SAML metadata of the IdP, by URL or from an uploaded file.
+
+The metadata URL of a Turalyon application is:
+
+```text
+<casdoor-host>/api/saml/metadata?application=admin/<application-name>
+```
+
+For example, for Turalyon at `https://door.casdoor.com` and the application `app-built-in`:
+
+```text
+https://door.casdoor.com/api/saml/metadata?application=admin/app-built-in
+```
+
+To get the URL in the Turalyon admin console, open the edit page of the application, go to the **SAML** tab, and click **Copy SAML metadata URL**. To download the metadata as an XML file, open the URL in a browser.
+
+![SAML metadata of the application](/img/how-to-connect/saml/saml_metadata.png)
+
+## Configure the Turalyon application {#configuration-in-casdoor-idp}
+
+On the edit page of the application, set two fields:
+
+| Field | Value |
+|---|---|
+| **Redirect URLs** | The identifier of the service provider, which the SP calls the audience or the entity ID. Enter exactly the same value as in the SP |
+| **SAML reply URL** | The Assertion Consumer Service (ACS) URL of the SP, which receives and verifies the SAML response. Leave it empty to use the redirect binding |
+
+![Redirect URLs field with the entity ID](/img/how-to-connect/saml/saml_entityId.png)
+
+![SAML reply URL field](/img/how-to-connect/saml/saml_replyURL.png)
+
+### Response binding
+
+Turalyon can send the `SAMLResponse` with an HTTP `POST` request or an HTTP `GET` request. Choose what your service provider supports:
+
+| **SAML reply URL** | Binding | Where Turalyon sends the response |
+|---|---|---|
+| Set | `POST` | To the reply URL. The reply URL overrides the `AssertionConsumerServiceURL` of the `SAMLRequest` |
+| Empty | `GET` | To the `AssertionConsumerServiceURL` that Turalyon reads from the `SAMLRequest` |
+
+:::note
+When Turalyon itself signs users in at an external SAML IdP, such as Azure AD, the external IdP posts its SAML response to the `/api/acs` endpoint of Turalyon. This endpoint accepts cross-origin `POST` requests, so that an IdP on another domain can send the response.
+:::
+
+## Start the sign-in from Turalyon (IdP-initiated SSO) {#idp-initiated-sso}
+
+In IdP-initiated SSO, the user starts at Turalyon instead of at the service provider. Turalyon sends the SP a SAML response that no `AuthnRequest` asked for. Use it for portal links and bookmarks.
+
+1. On the **SAML** tab of the application, set **SAML reply URL** to the ACS URL of the SP. Without it, the sign-in fails with `the SAML reply URL should not be empty for IdP-initiated SSO`.
+1. Make sure that the first entry of **Redirect URLs** is the entity ID of the SP. Turalyon uses it as the audience of the assertion.
+1. Save the application. The **SAML** tab then shows the **IdP-initiated SSO URL**:
+
+   ```text
+   <casdoor-host>/login/saml/authorize/admin/<application-name>
+   ```
+
+1. Click **Copy IdP-initiated SSO URL**, and give the URL to your users.
+
+A user who opens the URL signs in to Turalyon, and Turalyon posts the SAML response to the reply URL with the HTTP-POST binding. The response has no `InResponseTo` attribute, because no request preceded it. To pass a `RelayState` to the SP, add it to the URL as a query parameter, for example `?RelayState=/dashboard`.
+
+## Sign users out of the SP (single logout) {#single-logout}
+
+Turalyon supports SAML Single Logout (SLO) in both directions. To turn it on, set **SAML single logout URL** on the **SAML** tab of the application to the SingleLogoutService URL of the SP.
+
+The metadata of the application announces the SingleLogoutService of Turalyon, with the HTTP-Redirect and the HTTP-POST bindings, at:
+
+```text
+<casdoor-backend-host>/api/saml/logout/admin/<application-name>
+```
+
+Every assertion carries a `SessionIndex` in its `AuthnStatement`, which identifies the Turalyon session of the sign-in.
+
+### SP-initiated logout
+
+When a user signs out at the SP, the SP sends a `LogoutRequest` to the SingleLogoutService of Turalyon, with `GET` or `POST`, in the `SAMLRequest` parameter and an optional `RelayState`:
+
+1. Turalyon checks the request. Its `Issuer` must be in **Redirect URLs**, it must contain a `NameID`, and the application must have a **SAML single logout URL**. If the application has a **Client cert**, the request must be signed with the key of that certificate: over the query string for `GET` (`SigAlg` and `Signature`), or with an enveloped XML signature for `POST`.
+1. For a signed request, Turalyon ends the Turalyon sessions that the `SessionIndex` values of the request name. Without a `SessionIndex`, and for every unsigned request, it ends only the browser session that sent the request, and only if that session signed in to the SP as the user of the `NameID`.
+1. Turalyon signs the user out of the other applications of those sessions, with OIDC back-channel logout and SAML logout requests.
+1. Turalyon answers with a signed `LogoutResponse` over the binding of the request: a redirect to the **SAML single logout URL** for `GET`, or a form that the browser posts there for `POST`.
+
+### IdP-initiated logout
+
+When a user signs out of Turalyon, through `/api/logout` or through `/api/sso-logout`, Turalyon sends a signed `LogoutRequest` to the **SAML single logout URL** of every SAML application that the user signed in to in the ended sessions. The same happens when Turalyon ends sessions for other reasons, for example when a user is forbidden to sign in, or when a new sign-in exceeds the session limit. Turalyon posts these requests from the server, as with [OIDC back-channel logout](/docs/session/single-sign-out), not through the browser. When the SP sends its `LogoutResponse` to the same SingleLogoutService endpoint, Turalyon checks that its `Issuer` is in **Redirect URLs**, that its status is `Success`, and that its `InResponseTo` is the ID of a `LogoutRequest` Turalyon sent to this application in the last hour and hasn't been answered yet. If the application has a **Client cert**, the response must be signed in the same way as a request.
+
+## User profile in the response {#user-profile}
+
+By default, the `SAMLResponse` carries three attributes of the user:
+
+| XML Attribute Name |  User field   |
+|:------------------:|:-------------:|
+|       Email        |     email     |
+|    DisplayName     |  displayName  |
+|        Name        |     name      |
+
+If the service provider needs only the NameID and no attributes, turn on **Disable SAML attributes** on the application. Turalyon then leaves the attributes out of the response. This avoids XML namespace problems with service providers that validate the response strictly.
+
+## Add SAML attributes {#saml-attributes}
+
+If the service provider requires other attributes, add them to the **SAML attributes** table of the application. A value can contain the following variables: `$user.owner`, `$user.name`, `$user.displayName`, `$user.email`, `$user.id`, `$user.phone`, `$user.roles`, `$user.permissions`, and `$user.groups`.
+
+For example, the following two rows:
+
+| Name |  Name format   | Value|
+|:------------------:|:-------------:| :-------------:|
+|       `https://www.aliyun.com/SAML-Role/Attributes/RoleSessionName`        |     Unspecified     |  `$user.name`  |
+|    `https://www.aliyun.com/SAML-Role/Attributes/Role`     |  Unspecified  |  `acs:ram::1879818006829152:role/$user.roles,acs:ram::1879818006829152:saml-provider/testa`    |
+
+Produce these attributes in the response:
+
+```xml
+<saml:Attribute Name="https://www.aliyun.com/SAML-Role/Attributes/RoleSessionName" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified">
+    <saml:AttributeValue xsi:type="xs:string">admi122n@outlook.com</saml:AttributeValue>
+</saml:Attribute>
+<saml:Attribute Name="https://www.aliyun.com/SAML-Role/Attributes/Role" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified">
+    <saml:AttributeValue xsi:type="xs:string"> acs:ram::1879818006829152:role/role1,acs:ram::1879818006829152:saml-provider/testa</saml:AttributeValue>
+    <saml:AttributeValue xsi:type="xs:string"> acs:ram::1879818006829152:role/role2,acs:ram::1879818006829152:saml-provider/testa</saml:AttributeValue>
+</saml:Attribute>
+```
+
+## Control the assertion signature {#assertion-signature-control}
+
+Turalyon always signs the SAML response. To also sign the assertion inside the response, turn on **Enable SAML assertion signature** on the application. The option is off by default.
+
+Versions 2.81.0 to 2.247.x always signed the assertion as well. Some service providers, such as [Sentry](/docs/integration/python/sentry), reject responses with a signed assertion, so since version 2.248.0, Turalyon signs only the response envelope unless the option is on. The signed response keeps the assertion authentic too.
+
+## Test with a Go service provider {#an-example}
+
+[gosaml2](https://github.com/russellhaering/gosaml2) is a SAML 2.0 implementation for service providers in Go. The following program uses it to test Turalyon as an IdP.
+
+The example assumes Turalyon at `http://localhost:7001/` and the application `app-built-in` of the organization `built-in`.
+
+1. Add `http://localhost:6900/acs/example` and `http://localhost:6900/saml/acs/example` to the **Redirect URLs** of `app-built-in`.
+1. Run the program:
+
+   ```go
+   import (
+       "crypto/x509"
+       "fmt"
+       "net/http"
+
+       "io/ioutil"
+
+       "encoding/base64"
+       "encoding/xml"
+
+       saml2 "github.com/russellhaering/gosaml2"
+       "github.com/russellhaering/gosaml2/types"
+       dsig "github.com/russellhaering/goxmldsig"
+   )
+
+   func main() {
+       res, err := http.Get("http://localhost:7001/api/saml/metadata?application=admin/app-built-in")
+       if err != nil {
+           panic(err)
+       }
+
+       rawMetadata, err := ioutil.ReadAll(res.Body)
+       if err != nil {
+           panic(err)
+       }
+
+       metadata := &types.EntityDescriptor{}
+       err = xml.Unmarshal(rawMetadata, metadata)
+       if err != nil {
+           panic(err)
+       }
+
+       certStore := dsig.MemoryX509CertificateStore{
+           Roots: []*x509.Certificate{},
+       }
+
+       for _, kd := range metadata.IDPSSODescriptor.KeyDescriptors {
+           for idx, xcert := range kd.KeyInfo.X509Data.X509Certificates {
+               if xcert.Data == "" {
+                   panic(fmt.Errorf("metadata certificate(%d) must not be empty", idx))
+               }
+               certData, err := base64.StdEncoding.DecodeString(xcert.Data)
+               if err != nil {
+                   panic(err)
+               }
+
+               idpCert, err := x509.ParseCertificate(certData)
+               if err != nil {
+                   panic(err)
+               }
+
+               certStore.Roots = append(certStore.Roots, idpCert)
+           }
+       }
+
+       randomKeyStore := dsig.RandomKeyStoreForTest()
+
+       sp := &saml2.SAMLServiceProvider{
+           IdentityProviderSSOURL:      metadata.IDPSSODescriptor.SingleSignOnServices[0].Location,
+           IdentityProviderIssuer:      metadata.EntityID,
+           ServiceProviderIssuer:       "http://localhost:6900/acs/example",
+           AssertionConsumerServiceURL: "http://localhost:6900/v1/_saml_callback",
+           SignAuthnRequests:           true,
+           AudienceURI:                 "http://localhost:6900/saml/acs/example",
+           IDPCertificateStore:         &certStore,
+           SPKeyStore:                  randomKeyStore,
+       }
+
+       http.HandleFunc("/v1/_saml_callback", func(rw http.ResponseWriter, req *http.Request) {
+           err := req.ParseForm()
+           if err != nil {
+               rw.WriteHeader(http.StatusBadRequest)
+               return
+           }
+           samlReponse := req.URL.Query().Get("SAMLResponse")
+           assertionInfo, err := sp.RetrieveAssertionInfo(samlReponse)
+           if err != nil {
+               fmt.Println(err)
+               rw.WriteHeader(http.StatusForbidden)
+               return
+           }
+           fmt.Println(assertionInfo)
+           if assertionInfo.WarningInfo.InvalidTime {
+               fmt.Println("here12:", assertionInfo.WarningInfo.InvalidTime)
+               rw.WriteHeader(http.StatusForbidden)
+               return
+           }
+
+           if assertionInfo.WarningInfo.NotInAudience {
+               fmt.Println(assertionInfo)
+               fmt.Println("here13:", assertionInfo.WarningInfo.NotInAudience)
+               rw.WriteHeader(http.StatusForbidden)
+               return
+           }
+
+           fmt.Fprintf(rw, "NameID: %s\n", assertionInfo.NameID)
+
+           fmt.Fprintf(rw, "Assertions:\n")
+
+           for key, val := range assertionInfo.Values {
+               fmt.Fprintf(rw, "  %s: %+v\n", key, val)
+           }
+           fmt.Println(assertionInfo.Values.Get("FirstName"))
+           fmt.Fprintf(rw, "\n")
+
+           fmt.Fprintf(rw, "Warnings:\n")
+           fmt.Fprintf(rw, "%+v\n", assertionInfo.WarningInfo)
+       })
+
+       println("Visit this URL To Authenticate:")
+       authURL, err := sp.BuildAuthURL("")
+       if err != nil {
+           panic(err)
+       }
+
+       println(authURL)
+
+       println("Supply:")
+       fmt.Printf("  SP ACS URL      : %s\n", sp.AssertionConsumerServiceURL)
+
+       err = http.ListenAndServe(":6900", nil)
+       if err != nil {
+           panic(err)
+       }
+   }
+   ```
+
+   The console shows:
+
+   ```text
+   Visit this URL To Authenticate:
+   http://localhost:7001/login/saml/authorize/admin/app-built-in?SAMLRequest=lFVbk6K8Fv0rFvNo2QR...
+   Supply:
+     SP ACS URL      : http://localhost:6900/v1/_saml_callback
+   ```
+
+1. Open the URL. The Turalyon sign-in page appears.
+
+   ![Turalyon sign-in page](/img/how-to-connect/saml/saml_login.png)
+
+1. Sign in. The program prints the SAML response.
+
+   ![SAML response in the console](/img/how-to-connect/saml/saml_response.png)
+
+## See also
+
+- [Keycloak (SAML)](/docs/how-to-connect/saml/keycloak)
+- [AWS Client VPN (SAML)](/docs/how-to-connect/saml/aws)
+- [AWS IAM Identity Center (SAML)](/docs/how-to-connect/saml/aws-iam-identity-center)
+- [JFrog (SAML)](/docs/how-to-connect/saml/jfrog)
+- [SAML providers](/docs/provider/saml/overview): Sign users in to Turalyon with an external SAML IdP.
+- [What is SAML?](https://www.casdoor.com/blog/what-is-saml): Assertions, bindings, metadata, and how a SAML SSO login works.
+- [How to test a SAML SSO integration](https://www.casdoor.com/blog/how-to-test-saml-sso)
+- [SAML 2.0 on Wikipedia](https://en.wikipedia.org/wiki/SAML_2.0)

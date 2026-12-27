@@ -1,0 +1,422 @@
+---
+title: Sign users in with a Turalyon SDK
+sidebar_label: Turalyon SDKs
+description: Find the Turalyon SDK for your platform, and use a frontend SDK and a backend SDK together to sign users in, verify the access token, and call the Turalyon API.
+keywords: [SDK, frontend, backend, OIDC]
+authors: [nomeguy]
+---
+
+This guide lists the Turalyon SDKs and explains how to sign users in to a web application with a frontend SDK and a backend SDK. The examples use `casdoor-js-sdk` and `casdoor-go-sdk`. The other SDKs follow the same steps.
+
+---
+
+#### Learning outcomes
+
+- Choose the SDKs for your platform.
+- Configure the backend SDK and the frontend SDK.
+- Exchange the authorization code for an access token and verify the token.
+- Keep the user signed in to your application.
+- Manage users and applications through the SDK.
+
+#### What you need
+
+- A running Turalyon instance
+- An [application](/docs/application/overview) in Turalyon, with the callback URL of your application in **Redirect URLs**
+- The client ID and client secret of the application, and the public key of its certificate
+
+---
+
+## About the SDKs
+
+The Turalyon SDKs build on OpenID Connect (OIDC) and add functions of the Turalyon API, such as user management and file upload. They need a little more setup than a [standard OIDC client](/docs/how-to-connect/oidc-client) and give you the full Turalyon API.
+
+- **Frontend SDKs**: For web frontends, mobile apps, and desktop apps. They build the sign-in URL and handle the callback in the UI.
+- **Backend SDKs**: For your server. They exchange the authorization code, verify tokens, and call the Turalyon API.
+
+If your application has a separate frontend and backend, use a frontend SDK in the UI and a backend SDK on the server. For an example, see [casdoor-python-vue-sdk-example](https://github.com/casdoor/casdoor-python-vue-sdk-example). If your application renders pages on the server, as JSP and PHP applications do, a backend SDK alone can be enough.
+
+## Choose an SDK
+
+All official SDKs are in the [casdoor organization on GitHub](https://github.com/orgs/casdoor/repositories?q=sdk&type=all&language=&sort=).
+
+### Web frontend SDKs
+
+| Web frontend SDK  | Description                      | SDK code                                                          | Example code                                                                                                                                                                                                                         |
+|-------------------|----------------------------------|-------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Javascript SDK    | For traditional non-SPA websites | [casdoor-js-sdk](https://github.com/casdoor/casdoor-js-sdk)       | Nodejs backend: [casdoor-raw-js-example](https://github.com/casdoor/casdoor-raw-js-example)<br />Go backend: [casdoor-go-react-sdk-example](https://github.com/casdoor/casdoor-go-react-sdk-example)                                 |
+| Frontend-only SDK | For frontend-only SPA websites   | [casdoor-js-sdk](https://github.com/casdoor/casdoor-js-sdk)       | [casdoor-react-only-example](https://github.com/casdoor/casdoor-react-only-example)                                                                                                                                                  |
+| React SDK         | For React websites               | [casdoor-react-sdk](https://github.com/casdoor/casdoor-react-sdk) | Nodejs backend: [casdoor-nodejs-react-example](https://github.com/casdoor/casdoor-nodejs-react-example)<br />Java backend: [casdoor-spring-security-react-example](https://github.com/casdoor/casdoor-spring-security-react-example) |
+| Next.js SDK       | For Next.js websites             |                                                                   | [nextjs-auth](https://github.com/casdoor/nextjs-auth)                                                                                                                                                                                |
+| Nuxt SDK          | For Nuxt websites                |                                                                   | [nuxt-auth](https://github.com/casdoor/nuxt-auth)                                                                                                                                                                                    |
+| Vue SDK           | For Vue websites                 | [casdoor-vue-sdk](https://github.com/casdoor/casdoor-vue-sdk)                                       | [casdoor-python-vue-sdk-example](https://github.com/casdoor/casdoor-python-vue-sdk-example)                                                                                                                                          |
+| Angular SDK       | For Angular websites             | [casdoor-angular-sdk](https://github.com/casdoor/casdoor-angular-sdk)                               | [casdoor-nodejs-angular-example](https://github.com/casdoor/casdoor-nodejs-angular-example)                                                                                                                                          |
+| Flutter SDK       | For Flutter Web websites         | [casdoor-flutter-sdk](https://github.com/casdoor/casdoor-flutter-sdk)                               | [casdoor-flutter-example](https://github.com/casdoor/casdoor-flutter-example)                                                                                                                                                        |
+| ASP.NET SDK       | For ASP.NET Blazor WASM websites | [Blazor.BFF.OpenIDConnect.Template](https://github.com/damienbod/Blazor.BFF.OpenIDConnect.Template) | [casdoor-dotnet-blazorwasm-oidc-example](https://github.com/RVShershnev/casdoor-dotnet-blazorwasm-oidc-example)                                                                                                                      |
+| Firebase SDK      | For Google Firebase apps         |                                                                                                     | [casdoor-firebase-example](https://github.com/casdoor/casdoor-firebase-example)                                                                                                                                                      |
+
+### Web backend SDKs
+
+| Web backend SDK | Description          | Sdk code                                                            | Example code                                                                                                                                                                                                                                                                                                         |
+|-----------------|----------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Go SDK          | For Go backends      | [casdoor-go-sdk](https://github.com/casdoor/casdoor-go-sdk)         | [casdoor-go-react-sdk-example](https://github.com/casdoor/casdoor-go-react-sdk-example)                                                                                                                                                                                                                              |
+| Java SDK        | For Java backends    | [casdoor-java-sdk](https://github.com/casdoor/casdoor-java-sdk)     | [casdoor-spring-boot-starter](https://github.com/casdoor/casdoor-spring-boot-starter), [casdoor-spring-boot-example](https://github.com/casdoor/casdoor-spring-boot-example), [casdoor-spring-security-react-example](https://github.com/casdoor/casdoor-spring-security-react-example), [quarkus-casdoor-auth](/docs/integration/java/quarkus) (Quarkus) |
+| Node.js SDK     | For Node.js backends | [casdoor-nodejs-sdk](https://github.com/casdoor/casdoor-nodejs-sdk) | [casdoor-nodejs-react-example](https://github.com/casdoor/casdoor-nodejs-react-example)                                                                                                                                                                                                                              |
+| Python SDK      | For Python backends  | [casdoor-python-sdk](https://github.com/casdoor/casdoor-python-sdk) | Flask: [casdoor-python-vue-sdk-example](https://github.com/casdoor/casdoor-python-vue-sdk-example)<br />Django: [casdoor-django-js-sdk-example](https://github.com/casdoor/casdoor-django-vue-sdk-example)<br />FastAPI: [casdoor-fastapi-js-sdk-example](https://github.com/casdoor/casdoor-fastapi-js-sdk-example) |
+| PHP SDK         | For PHP backends     | [casdoor-php-sdk](https://github.com/casdoor/casdoor-php-sdk)       | [wordpress-casdoor-plugin](https://github.com/casdoor/wordpress-casdoor-plugin)                                                                                                                                                                                                                                      |
+| .NET SDK        | For ASP.NET backends | [casdoor-dotnet-sdk](https://github.com/casdoor/casdoor-dotnet-sdk) | [casdoor-dotnet-sdk-example](https://github.com/casdoor/casdoor-dotnet-sdk-example)                                                                                                                                                                                                                                  |
+| Rust SDK        | For Rust backends    | [casdoor-rust-sdk](https://github.com/casdoor/casdoor-rust-sdk)     | [casdoor-rust-example](https://github.com/casdoor/casdoor-rust-example)                                                                                                                                                                                                                                              |
+| C/C++ SDK       | For C/C++ backends   | [casdoor-cpp-sdk](https://github.com/casdoor/casdoor-cpp-sdk)       | [casdoor-cpp-qt-example](https://github.com/casdoor/casdoor-cpp-qt-example)                                                                                                                                                                                                                                          |
+| Dart SDK        | For Dart backends    | [casdoor-dart-sdk](https://github.com/casdoor/casdoor-dart-sdk)     |                                                                                                                                                                                                                                                                                                                      |
+| Ruby SDK        | For Ruby backends    | [casdoor-ruby-sdk](https://github.com/casdoor/casdoor-ruby-sdk)     |                                                                                                                                                                                                                                                                                                                      |
+
+### Mobile SDKs
+
+| Mobile SDK       | Description                     | SDK code                                                                        | Example code                                                                            |
+|------------------|---------------------------------|---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| Android SDK      | For Android apps                | [casdoor-android-sdk](https://github.com/casdoor/casdoor-android-sdk)           | [casdoor-android-example](https://github.com/casdoor/casdoor-android-example)           |
+| iOS SDK          | For iOS apps                    | [casdoor-ios-sdk](https://github.com/casdoor/casdoor-ios-sdk)                   | [casdoor-ios-example](https://github.com/casdoor/casdoor-ios-example)                   |
+| React Native SDK | For React Native apps           | [casdoor-react-native-sdk](https://github.com/casdoor/casdoor-react-native-sdk) | [casdoor-react-native-example](https://github.com/casdoor/casdoor-react-native-example) |
+| Flutter SDK      | For Flutter apps                | [casdoor-flutter-sdk](https://github.com/casdoor/casdoor-flutter-sdk)           | [casdoor-flutter-example](https://github.com/casdoor/casdoor-flutter-example)           |
+| Firebase SDK     | For Google Firebase apps        |                                                                                 | [casdoor-firebase-example](https://github.com/casdoor/casdoor-firebase-example)         |
+| Unity Games SDK  | For Unity 2D/3D PC/Mobile games | [casdoor-dotnet-sdk](https://github.com/casdoor/casdoor-dotnet-sdk)             | [casdoor-unity-example](https://github.com/casdoor/casdoor-unity-example)               |
+| uni-app SDK      | For uni-app apps                | [casdoor-uniapp-sdk](https://github.com/casdoor/casdoor-uniapp-sdk)             | [casdoor-uniapp-example](https://github.com/casdoor/casdoor-uniapp-example)             |
+
+:::tip
+A mobile app that signs users in natively, without a browser, can use the [verification code grant](/docs/how-to-connect/oauth#verification-code-grant) for sign-in by SMS or email with automatic sign-up. Signed-in users can also [approve the QR code on the sign-in page of your website](/docs/how-to-connect/oauth#scanning-the-websites-qr-code-with-your-app) from the app.
+:::
+
+### Desktop SDKs
+
+| Desktop SDK      | Description            | SDK code                                                            | Example code                                                                                                                                                                                                                                                                                                                                               |
+|------------------|------------------------|---------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Electron SDK     | For Electron apps      | [casdoor-js-sdk](https://github.com/casdoor/casdoor-js-sdk)         | [casdoor-electron-example](https://github.com/casdoor/casdoor-electron-example)                                                                                                                                                                                                                                                                            |
+| .NET Desktop SDK | For .NET desktop apps  | [casdoor-dotnet-sdk](https://github.com/casdoor/casdoor-dotnet-sdk) | WPF: [casdoor-dotnet-desktop-example](https://github.com/casdoor/casdoor-dotnet-desktop-example)<br />WinForms: [casdoor-dotnet-winform-example](https://github.com/casdoor/casdoor-dotnet-winform-example)<br />[Avalonia UI](https://avaloniaui.net/): [casdoor-dotnet-avalonia-example](https://github.com/RVShershnev/casdoor-dotnet-avalonia-example) |
+| C/C++ SDK        | For C/C++ desktop apps | [casdoor-cpp-sdk](https://github.com/casdoor/casdoor-cpp-sdk)       | [casdoor-cpp-qt-example](https://github.com/casdoor/casdoor-cpp-qt-example)                                                                                                                                                                                                                                                                                |
+
+## Configure the backend SDK
+
+When your backend starts, initialize the SDK with the address of Turalyon and the credentials of the application. With `casdoor-go-sdk`:
+
+```go
+var TuralyonEndpoint = "https://door.casdoor.com"
+var ClientId = "541738959670d221d59d"
+var ClientSecret = "66863369a64a5863827cf949bab70ed560ba24bf"
+var TuralyonOrganization = "casbin"
+var TuralyonApplication = "app-casnode"
+
+//go:embed token_jwt_key.pem
+var JwtPublicKey string
+
+func init() {
+    auth.InitConfig(TuralyonEndpoint, ClientId, ClientSecret, JwtPublicKey, TuralyonOrganization, TuralyonApplication)
+}
+```
+
+`InitConfig()` takes the following parameters:
+
+| Parameter        | Must | Description                                                                    |
+|------------------|------|--------------------------------------------------------------------------------|
+| endpoint         | Yes  | Turalyon Server URL, like `https://door.casdoor.com` or `http://localhost:8000` |
+| clientId         | Yes  | Client ID for the Turalyon application                                          |
+| clientSecret     | Yes  | Client secret for the Turalyon application                                      |
+| jwtPublicKey     | Yes  | The public key for the Turalyon application's cert                              |
+| organizationName | Yes  | The name for the Turalyon organization                                          |
+| applicationName  | No   | The name for the Turalyon application                                           |
+
+To get the value of `jwtPublicKey`:
+
+1. In the Turalyon admin console, open the **Certs** page.
+
+   ![Certs page with the list of certificates](/img/how-to-connect/sdk/howto_cert_list.png)
+
+1. Open the certificate and copy or download its public key.
+
+   ![Certificate edit page with the public key](/img/how-to-connect/sdk/howto_cert_edit.png)
+
+1. On the edit page of the application, select the same certificate in **Cert**.
+
+   ![Application edit page with the certificate selected](/img/how-to-connect/sdk/howto_cert_select.png)
+
+## Configure the frontend SDK
+
+1. Install `casdoor-js-sdk` with npm:
+
+   ```shell
+   npm install casdoor-js-sdk
+   ```
+
+   Or with Yarn:
+
+   ```shell
+   yarn add casdoor-js-sdk
+   ```
+
+1. Define helper functions in a shared file, such as `Setting.js`:
+
+   ```js
+   import Sdk from "casdoor-js-sdk";
+
+   export function initTuralyonSdk(config) {
+     TuralyonSdk = new Sdk(config);
+   }
+
+   export function getSignupUrl() {
+     return TuralyonSdk.getSignupUrl();
+   }
+
+   export function getSigninUrl() {
+     return TuralyonSdk.getSigninUrl();
+   }
+
+   export function getUserProfileUrl(userName, account) {
+     return TuralyonSdk.getUserProfileUrl(userName, account);
+   }
+
+   export function getMyProfileUrl(account) {
+     return TuralyonSdk.getMyProfileUrl(account);
+   }
+
+   export function getMyResourcesUrl(account) {
+     return TuralyonSdk.getMyProfileUrl(account).replace("/account?", "/resources?");
+   }
+
+   export function signin() {
+     return TuralyonSdk.signin(ServerUrl);
+   }
+
+   export function showMessage(type, text) {
+     if (type === "") {
+       return;
+     } else if (type === "success") {
+       message.success(text);
+     } else if (type === "error") {
+       message.error(text);
+     }
+   }
+
+   export function goToLink(link) {
+     window.location.href = link;
+   }
+   ```
+
+1. In the entry file of the frontend, such as `index.js` or `app.js` in React, initialize the SDK. Use the same values for the first four settings as in the backend SDK. `redirectPath` is the path of your application that Turalyon sends the user back to after sign-in.
+
+   ```js
+   const config = {
+     serverUrl: "https://door.casdoor.com",
+     clientId: "014ae4bd048734ca2dea",
+     organizationName: "casbin",
+     appName: "app-casnode",
+     redirectPath: "/callback",
+   };
+
+   xxx.initTuralyonSdk(config);
+   ```
+
+1. Handle the callback route. In this React example, a component handles `/callback` and forwards the code to the backend. Skip this step if Turalyon redirects straight to your backend, as in JSP and PHP applications.
+
+   ```js
+   import React from "react";
+   import {Button, Result, Spin} from "antd";
+   import {withRouter} from "react-router-dom";
+   import * as Setting from "./Setting";
+
+   class AuthCallback extends React.Component {
+     constructor(props) {
+       super(props);
+       this.state = {
+         classes: props,
+         msg: null,
+       };
+     }
+
+     componentWillMount() {
+       this.login();
+     }
+
+     login() {
+       Setting.signin().then((res) => {
+         if (res.status === "ok") {
+           Setting.showMessage("success", `Logged in successfully`);
+           Setting.goToLink("/");
+         } else {
+           this.setState({
+             msg: res.msg,
+           });
+         }
+       });
+     }
+
+     render() {
+       return (
+         <div style={{textAlign: "center"}}>
+           {this.state.msg === null ? (
+             <Spin
+               size="large"
+               tip="Signing in..."
+               style={{paddingTop: "10%"}}
+             />
+           ) : (
+             <div style={{display: "inline"}}>
+               <Result
+                 status="error"
+                 title="Login Error"
+                 subTitle={this.state.msg}
+                 extra={[
+                   <Button type="primary" key="details">
+                     Details
+                   </Button>,
+                   <Button key="help">Help</Button>,
+                 ]}
+               />
+             </div>
+           )}
+         </div>
+       );
+     }
+   }
+
+   export default withRouter(AuthCallback);
+   ```
+
+## Show the sign-in and sign-up links
+
+Give users a **Sign in** and a **Sign up** button or link. Get the URLs from the frontend SDK or the backend SDK. See [Sign-in and sign-up URLs](/docs/basic/core-concepts#login-urls).
+
+## Get and verify the access token
+
+The sign-in flow has three steps:
+
+1. The user clicks the sign-in link and arrives at the Turalyon sign-in page, for example:
+
+   ```text
+   https://door.casdoor.com/login/oauth/authorize?client_id=014ae4bd048734ca2dea&response_type=code&redirect_uri=https%3A%2F%2Fforum.casbin.com%2Fcallback&scope=read&state=app-casnode
+   ```
+
+1. The user enters a username and password and clicks **Sign In**, or clicks the button of a provider, such as the GitHub button.
+1. Turalyon redirects the user to your application with an authorization code, for example `https://forum.casbin.com?code=xxx&state=yyy`.
+
+Your backend then exchanges the code for an access token with `GetOAuthToken()` and verifies the token with `ParseJwtToken()`:
+
+```go
+// get code and state from the GET parameters of the redirected URL
+code := c.Input().Get("code")
+state := c.Input().Get("state")
+
+// exchange the access token with code and state
+token, err := auth.GetOAuthToken(code, state)
+if err != nil {
+    panic(err)
+}
+
+// verify the access token
+claims, err := auth.ParseJwtToken(token.AccessToken)
+if err != nil {
+    panic(err)
+}
+```
+
+If `ParseJwtToken()` returns no error, the token is valid and Turalyon issued it. The user is signed in. Use the returned `claims` to identify the user. For a complete example, see the [sign-in handler of Casnode](https://github.com/casbin/casnode/blob/6d4c55f5c9a3c4bd8c85f2493abad3553b9c7ac0/controllers/account.go#L51-L64), a forum written in Go.
+
+## Keep the user signed in
+
+How your application remembers the user is your own design decision and not part of OIDC, OAuth 2.0, or Turalyon. This section describes two common ways.
+
+The `claims` that `ParseJwtToken()` returns have the following type:
+
+```go
+type Claims struct {
+    User
+    AccessToken string `json:"accessToken"`
+    jwt.RegisteredClaims
+}
+```
+
+| Field | Description |
+|---|---|
+| `User` | The user, with all profile fields. See [User](/docs/basic/core-concepts#user) |
+| `AccessToken` | The access token string |
+| `jwt.RegisteredClaims` | The standard claims of a JSON Web Token (JWT) |
+
+In Turalyon, the access token carries the same user claims as the ID token, so it carries the information about the signed-in user. The two are still separate tokens, with a different `tokenType` claim and possibly a different `aud`. See [Access token and ID token](/docs/token/overview#access-token-and-id-token).
+
+### Use a server-side session
+
+Store the claims in the session of your web framework. How you do that depends on the language and the framework. Casnode uses the [Beego](https://github.com/beego/beego/) framework and stores the user with `c.SetSessionUser()`:
+
+```go
+token, err := auth.GetOAuthToken(code, state)
+if err != nil {
+    panic(err)
+}
+
+claims, err := auth.ParseJwtToken(token.AccessToken)
+if err != nil {
+    panic(err)
+}
+
+claims.AccessToken = token.AccessToken
+c.SetSessionUser(claims) // set session
+```
+
+### Use the access token as a JWT
+
+The access token is a JWT. If your application keeps sessions in JWTs, use the access token directly:
+
+1. Send the access token to the frontend and store it there, for example in the `localStorage` of the browser.
+1. Send the access token to the backend with every request.
+1. In the backend, verify the token with `ParseJwtToken()` or your own function, and read the signed-in user from it.
+
+## Manage users through the SDK
+
+The backend SDKs wrap the [Turalyon API](/docs/basic/public-api). This part is not OIDC or OAuth 2.0. The functions include:
+
+| Function | Description |
+|---|---|
+| `GetUser(name string)` | Gets a user by username |
+| `GetUsers()` | Gets all users |
+| `AddUser()` | Adds a user |
+| `UpdateUser()` | Updates a user |
+| `DeleteUser()` | Deletes a user |
+| `CheckUserPassword(auth.User)` | Checks the password of a user |
+
+If the SDK has no function for an endpoint, [call the Turalyon API](/docs/basic/public-api) directly.
+
+## Manage applications through the SDK
+
+| Function | Description |
+|---|---|
+| `AddApplication()` | Creates an application |
+| `GetApplication(name string)` | Gets an application by name |
+| `GetApplications()` | Gets all applications |
+| `UpdateApplication()` | Updates an application |
+| `DeleteApplication()` | Deletes an application |
+
+When you create an application with `AddApplication()`, Turalyon fills in the default sign-up items (ID, Username, Display name, Password, Confirm password, Email, Phone, Agreement), sign-in items, and sign-in methods. The application works in the UI without further configuration.
+
+## Set a timeout or cancel API calls
+
+In `casdoor-go-sdk`, `WithContext()` returns a client that sends every API request with the given `context.Context`. Use it to cancel the calls together with the incoming HTTP request or to set a deadline. The original client is not affected:
+
+```go
+ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+defer cancel()
+
+users, err := auth.WithContext(ctx).GetUsers()
+if errors.Is(err, context.DeadlineExceeded) {
+    // Turalyon didn't answer in time
+}
+```
+
+`WithContext()` works with every API, including `GetOAuthToken()`, `RefreshOAuthToken()`, and `Logout()`. It can be combined with `WithAccessToken()`, which calls the APIs as the signed-in user:
+
+```go
+user, err := auth.WithAccessToken(token.AccessToken).WithContext(ctx).GetAccount()
+```
+
+## See also
+
+- [Connect a standard OIDC client](/docs/how-to-connect/oidc-client)
+- [OAuth 2.0](/docs/how-to-connect/oauth)
+- [Call the Turalyon API](/docs/basic/public-api)
+- [Single sign-on](/docs/session/single-sign-on)

@@ -1,0 +1,92 @@
+---
+title: Create and configure an application
+sidebar_label: Application configuration
+description: Create an application in Turalyon, connect it to an organization, and set the redirect URL so that your service can sign users in.
+keywords: [config, application, redirect URL, callback]
+authors: [ErikQQY]
+---
+
+```mdx-code-block
+import styles from '../styles.module.css';
+import TuralyonCard from "@site/src/components/TuralyonCard"
+```
+
+This guide explains how to create an application in Turalyon for a service that signs users in. The example configures a forum that runs [Casnode](https://casnode.org).
+
+---
+
+#### Learning outcomes
+
+- Create an application and assign it to an organization.
+- Set the redirect URL of your service.
+- Tell the redirect URL of Turalyon apart from the callback URL that you enter at an external provider.
+
+#### What you need
+
+- A running Turalyon instance. See [Install the Turalyon server](/docs/basic/server-installation).
+- An [organization](/docs/organization/overview) for the users of your service
+
+---
+
+## Create the application
+
+1. In the Turalyon admin console, go to **Identity** > **Applications** and add an application.
+1. In **Organization**, select the organization whose users sign in to your service. If your organization is named `my_organization`, select it from the list.
+
+   ![Organization field of the application](/img/application/config/organization.png)
+
+   ![Organization list with my_organization selected](/img/application/config/selectorganization.png)
+
+1. Add the callback URL of your service, for example `https://your-site-url.com/callback`, to **Redirect URLs**. Turalyon sends users back to this URL after they sign in.
+1. Save the application.
+
+The sign-in page of the application now looks like this:
+
+```mdx-code-block
+<div className={styles.signingradientborder}>
+  <TuralyonCard src="https://door.casdoor.com/login/oauth/authorize?client_id=014ae4bd048734ca2dea&response_type=code&redirect_uri=https://forum.casbin.com/callback&scope=read&state=app-casbin-forum" height= "680" />
+</div>
+```
+
+## Redirect URL and callback URL {#how-the-flow-works}
+
+When users sign in through an external provider, such as GitHub or Google, two different URLs are involved. Don't mix them up:
+
+| URL | Where you enter it | Value |
+|---|---|---|
+| Callback URL | At the external provider, in the settings of its OAuth application | The callback of Turalyon: `https://<your-casdoor-host>/callback` |
+| Redirect URL | In Turalyon, in **Redirect URLs** of the application | The callback of your service: `https://your-site-url.com/callback` |
+
+The sign-in then runs as follows:
+
+1. The user starts the sign-in at your service, and your service sends the user to Turalyon.
+1. Turalyon sends the user to the provider, with the client ID and client secret that the provider issued to Turalyon.
+1. The user signs in at the provider. The provider redirects to the callback URL, which is Turalyon.
+1. Turalyon redirects to the redirect URL, which is your service, with the result of the sign-in.
+
+## Set the wait time for verification codes {#verification-code-settings}
+
+**Code resend timeout** on the **Security** tab sets how many seconds a user must wait before requesting another verification code by email or SMS. The sign-in page shows the countdown. The default is 60. Set the value to `0` to use the global default.
+
+## Rotate the client secret {#rotate-the-client-secret}
+
+Change the client secret of an application on a schedule, or when it may have leaked, without breaking the services that use it:
+
+1. On the **OIDC/OAuth** tab of the application, click **Regenerate** next to **Client secret**.
+1. In the dialog, choose how long the current secret keeps working: until you save, 1 hour, 1 day, 7 days, or 30 days. Click **OK**. Turalyon fills in a new random secret.
+1. Click **Copy** to copy the new secret, and save the application.
+1. Put the new secret in the configuration of the services that use the application.
+
+Until the time you chose, Turalyon accepts both secrets wherever a client authenticates with its secret, such as the token endpoint. **Previous client secret** shows when the old secret stops working. Click **Stop accepting it** and save to end it earlier.
+
+To rotate the secret with a script, call `POST /api/update-application` with the new `clientSecret`, the old one in `previousClientSecret`, and the end of the grace period in `previousClientSecretExpireTime` as an RFC 3339 timestamp.
+
+## Next steps
+
+- [Sign-in methods](/docs/application/signin-methods): Choose how users sign in.
+- [Add providers to an application](/docs/application/providers): Offer sign-in with external identity providers.
+- [Connect an application to Turalyon](/docs/how-to-connect/overview): Add the sign-in to the code of your service.
+
+## See also
+
+- [Application settings reference](/docs/application/terminology)

@@ -1,0 +1,327 @@
+---
+title: Set up Turalyon for your MCP server
+sidebar_label: MCP auth setup
+description: Configure an application, scopes, and dynamic client registration in Turalyon, and make your MCP server publish its metadata, challenge clients, and validate tokens.
+keywords: [MCP, setup, OAuth, scopes, redirect URIs, consent, JWKS]
+authors: [hsluoyz]
+---
+
+This guide explains how to make Turalyon the authorization server of your own MCP server: first the configuration in Turalyon, then the changes to your MCP server.
+
+---
+
+#### Learning outcomes
+
+- Create an application with custom scopes for your MCP server.
+- Let MCP clients register themselves.
+- Publish Protected Resource Metadata and challenge unauthenticated requests.
+- Validate tokens and enforce scopes in your tools.
+
+#### What you need
+
+- A running Turalyon instance and administrator access to it. See [Install the Turalyon server](/docs/basic/server-installation).
+- The public URL of your MCP server, for example `https://your-mcp-server.com`
+
+---
+
+## Configure Turalyon {#part-1-casdoor-configuration}
+
+### Create the application {#step-1-create-an-application}
+
+1. In the Turalyon admin console, go to **Identity** > **Applications** and add an application.
+1. Fill in the **Basic** tab:
+
+   | Field | Value |
+   |---|---|
+   | **Name** | A descriptive name, for example `my-files-mcp-server` |
+   | **Organization** | The organization whose users use the MCP server |
+   | **Category** | `Agent`. This turns on custom scopes. See [Application categories](/docs/application/categories) |
+   | **Type** | `MCP`. Turalyon sets it when you select `Agent` |
+
+### Add the redirect URLs {#step-2-configure-redirect-uris}
+
+Add the callback URLs of the MCP clients that use your server to **Redirect URLs**, for example `https://mcp.example.com/oauth/callback`. Turalyon sends users back to these URLs after authorization.
+
+Turalyon accepts a redirect URL that equals an entry exactly. Otherwise, for an entry with a scheme, the scheme, the host, the port, and the path must match. A subdomain of the host also matches, and Turalyon ignores the port when both URLs use the same loopback host, such as `localhost` or `127.0.0.1`. An entry without a scheme, such as `example.com/callback`, matches `http` and `https` URLs on that host or its subdomains; a leading dot, as in `.example.com`, matches only subdomains, and an entry without a path matches any path. Turalyon treats an entry that can't be parsed as a URL, for example one that contains `\.`, as a regular expression that must match the whole URL. Clients that register themselves through dynamic client registration bring their own redirect URLs, so you don't add those here.
+
+### Set the grant types {#step-3-set-grant-types}
+
+In **Grant types**, turn on:
+
+- **Authorization Code**: The flow that MCP uses.
+- **Refresh Token**: Lets clients stay signed in without a new authorization.
+
+Leave the implicit grant and the password grant off. MCP doesn't use them.
+
+### Define scopes {#step-4-define-custom-scopes}
+
+Define one scope for each capability of your tools.
+
+1. In **Scopes**, add a row for each scope:
+
+   | Column | Value |
+   |---|---|
+   | Name | The scope in the form `resource:action`, for example `files:read` |
+   | Display name | A short name for users, for example `Read Files` |
+   | Description | What the scope allows. Users read it on the consent screen |
+
+1. Save the application.
+
+For a file server, the scopes could be:
+
+| Name | Display Name | Description |
+|------|--------------|-------------|
+| `files:read` | Read Files | View and download files from your storage |
+| `files:write` | Write Files | Create, modify, and delete files in your storage |
+| `files:list` | List Files | See file names and metadata in directories |
+
+For a database server:
+
+| Name | Display Name | Description |
+|------|--------------|-------------|
+| `db:query` | Query Database | Execute read-only database queries |
+| `db:modify` | Modify Database | Create, update, and delete database records |
+| `db:admin` | Database Admin | Manage schemas, tables, and database settings |
+
+Keep the scopes fine-grained, so that users can grant part of the access. Start with few scopes and add more as your tools grow. See [Define custom scopes](/docs/application/scopes).
+
+### Understand the consent screen {#step-5-configure-consent-policy}
+
+Because the application defines custom scopes, Turalyon shows a consent screen when a client requests scopes that the user hasn't granted before. The screen lists the scopes with their display names and descriptions. Turalyon remembers the grant, and users and administrators can revoke it on the **Consents** page.
+
+### Allow dynamic client registration {#step-6-enable-dynamic-client-registration-optional}
+
+MCP clients such as Claude Desktop register themselves on first use. To allow this:
+
+1. Open the edit page of the organization in which the clients register. Without an `organization` parameter in the registration URL, this is `built-in`.
+1. Turn on **Enable dynamic client registration** and save.
+
+Anyone can then register a client through `/api/oauth/register`. See [Register clients dynamically](/docs/application/dynamic-client-registration).
+
+### Check the discovery URLs {#step-7-note-your-discovery-urls}
+
+Your MCP server uses the following URLs of Turalyon:
+
+| URL | Purpose |
+|---|---|
+| `https://your-casdoor.com/.well-known/oauth-authorization-server` | Authorization Server Metadata |
+| `https://your-casdoor.com/.well-known/openid-configuration` | OpenID Connect Discovery |
+| `https://your-casdoor.com/.well-known/jwks` | Public keys for token validation |
+
+Check that they respond:
+
+```bash
+# Check OAuth metadata
+curl https://your-casdoor.com/.well-known/oauth-authorization-server
+
+# Check OIDC discovery
+curl https://your-casdoor.com/.well-known/openid-configuration
+
+# Check JWKS (JSON Web Key Set for token validation)
+curl https://your-casdoor.com/.well-known/jwks
+```
+
+## Configure the MCP server {#part-2-mcp-server-configuration}
+
+### Publish Protected Resource Metadata {#step-1-implement-protected-resource-metadata-endpoint}
+
+Serve the following JSON document at `GET /.well-known/oauth-protected-resource`:
+
+```json
+{
+  "resource": "https://your-mcp-server.com",
+  "authorization_servers": ["https://your-casdoor.com"],
+  "scopes_supported": [
+    "files:read",
+    "files:write",
+    "files:list"
+  ],
+  "bearer_methods_supported": ["header"]
+}
+```
+
+| Field | Value |
+|---|---|
+| `resource` | Public URL of your MCP server. Tokens for your server carry it in the `aud` claim |
+| `authorization_servers` | The URL of Turalyon |
+| `scopes_supported` | The scopes that you defined in Turalyon |
+| `bearer_methods_supported` | `["header"]`. Clients send the token in the `Authorization` header |
+
+In Python with Flask:
+
+```python
+from flask import Flask, jsonify
+
+app = Flask(__name__)
+
+@app.route('/.well-known/oauth-protected-resource')
+def protected_resource_metadata():
+    return jsonify({
+        "resource": "https://your-mcp-server.com",
+        "authorization_servers": ["https://your-casdoor.com"],
+        "scopes_supported": ["files:read", "files:write", "files:list"],
+        "bearer_methods_supported": ["header"]
+    })
+```
+
+In Node.js with Express:
+
+```javascript
+const express = require('express');
+const app = express();
+
+app.get('/.well-known/oauth-protected-resource', (req, res) => {
+  res.json({
+    resource: 'https://your-mcp-server.com',
+    authorization_servers: ['https://your-casdoor.com'],
+    scopes_supported: ['files:read', 'files:write', 'files:list'],
+    bearer_methods_supported: ['header']
+  });
+});
+```
+
+In Go with `net/http`:
+
+```go
+package main
+
+import (
+    "encoding/json"
+    "net/http"
+)
+
+type ProtectedResourceMetadata struct {
+    Resource                 string   `json:"resource"`
+    AuthorizationServers     []string `json:"authorization_servers"`
+    ScopesSupported          []string `json:"scopes_supported"`
+    BearerMethodsSupported   []string `json:"bearer_methods_supported"`
+}
+
+func protectedResourceHandler(w http.ResponseWriter, r *http.Request) {
+    metadata := ProtectedResourceMetadata{
+        Resource:                 "https://your-mcp-server.com",
+        AuthorizationServers:     []string{"https://your-casdoor.com"},
+        ScopesSupported:          []string{"files:read", "files:write", "files:list"},
+        BearerMethodsSupported:   []string{"header"},
+    }
+    
+    w.Header().Set("Content-Type", "application/json")
+    json.NewEncoder(w).Encode(metadata)
+}
+
+func main() {
+    http.HandleFunc("/.well-known/oauth-protected-resource", protectedResourceHandler)
+    http.ListenAndServe(":8080", nil)
+}
+```
+
+### Challenge unauthenticated requests {#step-2-return-401-challenges-on-unauthorized-requests}
+
+When a request has no valid token, answer with HTTP 401 and a `WWW-Authenticate` header whose `resource_metadata` parameter points to your metadata document:
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="MCP Server", resource_metadata="https://your-mcp-server.com/.well-known/oauth-protected-resource"
+Content-Type: application/json
+```
+
+With a body such as:
+
+```json
+{
+  "error": "unauthorized",
+  "message": "Authentication required. Use OAuth 2.0 with the authorization server listed in the Protected Resource Metadata."
+}
+```
+
+### Validate tokens {#step-3-validate-jwt-tokens}
+
+For each request with a bearer token:
+
+1. Take the token from the `Authorization: Bearer <token>` header.
+1. Get the public keys from `https://your-casdoor.com/.well-known/jwks`. Cache them and refresh the cache periodically.
+1. Verify the signature of the token with the matching key.
+1. Check that the `aud` claim is the resource URI of your server, for example `https://your-mcp-server.com`.
+1. Check that the `exp` claim is in the future.
+1. Read the scopes from the `scope` claim, a space-separated string.
+
+For complete code, see [Validate Turalyon tokens in your MCP server](/docs/mcp-auth/third-party-integration).
+
+### Enforce scopes in the tools {#step-4-enforce-scopes-in-tool-handlers}
+
+Check the required scope in each tool before it does anything. For example, a `read_file` tool requires `files:read`:
+
+```python
+def read_file(token_scopes, file_path):
+    if "files:read" not in token_scopes:
+        raise PermissionError("Missing required scope: files:read")
+    
+    # Proceed with file reading
+    with open(file_path, 'r') as f:
+        return f.read()
+```
+
+Return a clear error when a scope is missing, and log authorization failures.
+
+## Verify the setup {#testing-your-setup}
+
+1. Request the metadata document:
+
+   ```bash
+   curl https://your-mcp-server.com/.well-known/oauth-protected-resource
+   ```
+
+   Expected output:
+
+   ```json
+   {
+     "resource": "https://your-mcp-server.com",
+     "authorization_servers": ["https://your-casdoor.com"],
+     "scopes_supported": ["files:read", "files:write"],
+     "bearer_methods_supported": ["header"]
+   }
+   ```
+
+1. Send a request without a token:
+
+   ```bash
+   curl -i https://your-mcp-server.com/api/mcp
+   ```
+
+   Expected response:
+
+   ```http
+   HTTP/1.1 401 Unauthorized
+   WWW-Authenticate: Bearer realm="MCP Server", resource_metadata="https://your-mcp-server.com/.well-known/oauth-protected-resource"
+   ```
+
+1. Connect an MCP client, such as Claude Desktop, to `https://your-mcp-server.com`. The client finds Turalyon through the metadata, sends you to the Turalyon sign-in page, and after you consent, calls your tools with a token.
+
+## Troubleshooting
+
+### Turalyon reports an invalid redirect URL
+
+The redirect URL of the client isn't in the **Redirect URLs** of the application, or doesn't match it exactly. Add the exact URL. For a client that registered itself, check the redirect URLs of its `dcr_` application.
+
+### The signature of the token can't be verified
+
+- Use the JWKS endpoint `https://your-casdoor.com/.well-known/jwks`.
+- Check that the token is a valid JWT, for example at [jwt.io](https://jwt.io).
+
+### The token is rejected for its audience
+
+The `aud` claim must equal the `resource` of your metadata document exactly, including the scheme and without a trailing slash. Check that the client sends the same value in the `resource` parameter.
+
+### The token has expired too early or too late
+
+Synchronize the clock of your server. JWT expiry depends on it.
+
+### The consent screen doesn't appear
+
+Turalyon asks for consent only for custom scopes that the user hasn't granted yet. Check that the client requests your scopes, and revoke earlier grants on the **Consents** page to test again.
+
+## See also
+
+- [Validate Turalyon tokens in your MCP server](/docs/mcp-auth/third-party-integration)
+- [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization)
+- [OAuth 2.0](/docs/how-to-connect/oauth)

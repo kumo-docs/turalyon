@@ -1,0 +1,123 @@
+---
+title: Sign users in to a React Native app
+sidebar_label: React Native app
+description: Run the Turalyon React Native example on iOS and Android, and add Turalyon sign-in to your own app with casdoor-react-native-sdk.
+keywords: [React Native, sdk]
+authors: [cwp0]
+---
+
+This guide explains how to run the Turalyon example for React Native and how to add Turalyon sign-in to your own app with [casdoor-react-native-sdk](https://github.com/casdoor/casdoor-react-native-sdk).
+
+---
+
+#### Learning outcomes
+
+- Run the example app on iOS and Android.
+- Install and initialize casdoor-react-native-sdk.
+- Sign a user in and read the user from the token.
+
+#### What you need
+
+- A React Native development environment, with an emulator or a connected device
+- An [application](/docs/application/overview) in Turalyon
+
+#### Sample code
+
+- [casdoor-react-native-example](https://github.com/casdoor/casdoor-react-native-example)
+
+---
+
+## Run the example
+
+1. Clone the example and install its dependencies:
+
+   ```bash
+   git clone git@github.com:casdoor/casdoor-react-native-example.git
+   cd casdoor-react-native-example
+   yarn install
+   cd ios/ && pod install && cd ..
+   ```
+
+1. Start an emulator or connect a device.
+1. Start the app.
+
+   - On iOS: Run `react-native start`, and then `react-native run-ios`.
+   - On Android: Run `react-native start`, and then `react-native run-android`.
+
+   |                                                 **iOS**                                                  |                                                   **Android**                                                    |
+   |:--------------------------------------------------------------------------------------------------------:|:----------------------------------------------------------------------------------------------------------------:|
+   | <img src="/img/how-to-connect/mobile-sdks/react-native-app/iOS-login.png" alt="iOS-login" width="250" /> | <img src="/img/how-to-connect/mobile-sdks/react-native-app/Android-login.png" alt="Android-login" width="250" /> |
+
+1. Click **Login with Turalyon**. The Turalyon sign-in screen opens.
+
+   |                                                         **iOS**                                                          |                                                           **Android**                                                            |
+   |:------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------:|
+   | <img src="/img/how-to-connect/mobile-sdks/react-native-app/iOS-casdoor-login.png" alt="iOS-casdoor-login" width="250" /> | <img src="/img/how-to-connect/mobile-sdks/react-native-app/Android-casdoor-login.png" alt="Android-casdoor-login" width="250" /> |
+
+1. Sign in. The app shows the profile of the user.
+
+   |                                                       **iOS**                                                       |                                                           **Android**                                                            |
+   |:-------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------:|
+   | <img src="/img/how-to-connect/mobile-sdks/react-native-app/iOS-userInfo.png" alt="iOS-userInfo" width="250" /> | <img src="/img/how-to-connect/mobile-sdks/react-native-app/Android-userInfo.png" alt="Android-userInfo" width="250" /> |
+
+|                                                             **iOS**                                                              |                                 **Android**                                                                                              |
+|:--------------------------------------------------------------------------------------------------------------------------------:|:----------------------------------------------------------------------------------------------------------------------------------------:|
+| <img src="https://github.com/casdoor/casdoor-react-native-example/blob/master/iOS-gif.gif?raw=true" alt="iOS-gif" width="250" /> | <img src="https://github.com/casdoor/casdoor-react-native-example/blob/master/Android-gif.gif?raw=true" alt="Android-gif" width="250" /> |
+
+## Add sign-in to your app
+
+1. Install the SDK:
+
+   ```shell script
+   # NPM
+   npm i casdoor-react-native-sdk
+
+   # Yarn
+   yarn add casdoor-react-native-sdk
+   ```
+
+1. Initialize the SDK. The settings are strings.
+
+   | Name (in order)  | Must | Description                                                                                    |
+   |------------------|------|------------------------------------------------------------------------------------------------|
+   | serverUrl        | Yes  | your Turalyon server URL                                                                        |
+   | clientId         | Yes  | the Client ID of your Turalyon application                                                      |
+   | appName          | Yes  | the name of your Turalyon application                                                           |
+   | organizationName | Yes  | the name of the Turalyon organization connected with your Turalyon application                   |
+   | redirectPath     | No   | the path of the redirect URL for your Turalyon application, will be `/callback` if not provided |
+   | signinPath       | No   | the path of the signin URL for your Turalyon application                                        |
+
+   ```javascript
+   import SDK from 'casdoor-react-native-sdk'
+
+   const sdkConfig = {
+     serverUrl: 'https://door.casdoor.com',
+     clientId: 'b800a86702dd4d29ec4d',
+     appName: 'app-example',
+     organizationName: 'casbin',
+     redirectPath: 'http://localhost:5000/callback',
+     signinPath: '/api/signin',
+   };
+   const sdk = new SDK(sdkConfig)
+   ```
+
+1. Call the SDK to sign the user in and to read the user:
+
+   ```javascript
+
+   // get the signin url
+   getSigninUrl()
+
+   // get Access Token
+   getAccessToken(redirectUrl); // http://localhost:5000/callback?code=b75bc5c5ac65ffa516e5&state=gjmfdgqf498
+
+   // decode jwt token to get user info
+   JwtDecode(jwtToken) 
+   ```
+
+For the complete API, see the [casdoor-react-native-sdk repository](https://github.com/casdoor/casdoor-react-native-sdk).
+
+## See also
+
+- [Turalyon SDKs](/docs/how-to-connect/sdk)
+- [OAuth 2.0](/docs/how-to-connect/oauth)

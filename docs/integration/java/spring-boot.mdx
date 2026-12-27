@@ -1,0 +1,194 @@
+---
+title: Spring Boot
+description: "Add Turalyon sign-in to a Spring Boot application with casdoor-spring-boot-starter - configuration, login redirect, callback and user info."
+keywords: [Spring Boot]
+authors: [seriouszyx]
+---
+
+[casdoor-spring-boot-example](https://github.com/casdoor/casdoor-spring-boot-example) is an example of how to use [casdoor-spring-boot-starter](https://github.com/casdoor/casdoor-spring-boot-starter) in a Spring Boot project. We will guide you through the steps below.
+
+## Step 1: Deploy Turalyon
+
+Deploy Turalyon in **production mode**. See [Server installation](/docs/basic/server-installation). Ensure the server is reachable and you can sign in as `built-in/admin` with the password that you set. See [Sign in to the admin console](/docs/basic/server-installation#sign-in).
+
+## Step 2: Import casdoor-spring-boot-starter
+
+You can import the casdoor-spring-boot-starter using Maven or Gradle.
+
+````mdx-code-block
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+<Tabs
+  defaultValue="maven"
+  groupId="import-sdk"
+  values={[
+    { label: 'Maven', value: 'maven', },
+    { label: 'Gradle', value: 'gradle', },
+  ]
+}>
+
+<TabItem value="maven">
+
+```xml
+<!-- https://mvnrepository.com/artifact/org.casbin/casdoor-spring-boot-starter -->
+<dependency>
+    <groupId>org.casbin</groupId>
+    <artifactId>casdoor-spring-boot-starter</artifactId>
+    <version>1.x.y</version>
+</dependency>
+```
+
+</TabItem>
+
+<TabItem value="gradle">
+
+```xml
+// https://mvnrepository.com/artifact/org.casbin/casdoor-spring-boot-starter
+implementation group: 'org.casbin', name: 'casdoor-spring-boot-starter', version: '1.x.y'
+```
+
+</TabItem>
+
+</Tabs>
+
+````
+
+## Step 3: Initialize Config
+
+Initialization requires 6 string-type parameters in the following order:
+
+| Name               | Required | Description                                         |
+|--------------------|----------|-----------------------------------------------------|
+| endpoint           | Yes      | Turalyon Server URL, such as `http://localhost:8000` |
+| clientId           | Yes      | Application client ID                               |
+| clientSecret       | Yes      | Application client secret                           |
+| certificate        | Yes      | Application certificate                             |
+| organizationName   | Yes      | Application organization                            |
+| applicationName    | No       | Application name                                    |
+
+You can use Java properties or YAML files for initialization.
+
+````mdx-code-block
+
+<Tabs
+  defaultValue="properties"
+  groupId="configuration"
+  values={[
+    { label: 'Properties', value: 'properties', },
+    { label: 'YML', value: 'yml', },
+  ]
+}>
+
+<TabItem value="properties">
+
+```properties
+casdoor.endpoint = http://localhost:8000
+casdoor.clientId = <client-id>
+casdoor.clientSecret = <client-secret>
+casdoor.certificate = <certificate>
+casdoor.organizationName = built-in
+casdoor.applicationName = app-built-in
+```
+
+</TabItem>
+
+<TabItem value="yml">
+
+```yaml
+casdoor:
+  endpoint: http://localhost:8000
+  client-id: <client-id>
+  client-secret: <client-secret>
+  certificate: <certificate>
+  organization-name: built-in
+  application-name: app-built-in
+```
+
+</TabItem>
+
+</Tabs>
+
+````
+
+:::caution
+
+Replace the configuration values with your own Turalyon instance, especially the `clientId`, `clientSecret`, and `jwtPublicKey`.
+
+:::
+
+## Step 4: Redirect to the Login Page
+
+To authenticate users, redirect them to Turalyon’s login page (with the target URL as needed).
+
+Make sure you have added the callback URL (e.g. **`http://localhost:8080/login`**) in the application configuration beforehand.
+
+```java
+@Resource
+private TuralyonAuthService casdoorAuthService;
+
+@RequestMapping("toLogin")
+public String toLogin() {
+    return "redirect:" + casdoorAuthService.getSigninUrl("http://localhost:8080/login");
+}
+```
+
+## Step 5: Get Token and Parse
+
+After the Turalyon verification is passed, it will redirect back to your application with the code and state.
+
+You can get the code and call the `getOAuthToken` method, then parse the JWT token.
+
+`TuralyonUser` contains the basic information about the user provided by Turalyon. You can use it to set the session in your application.
+
+```java
+@RequestMapping("login")
+public String login(String code, String state, HttpServletRequest request) {
+    String token = "";
+    TuralyonUser user = null;
+    try {
+        token = casdoorAuthService.getOAuthToken(code, state);
+        user = casdoorAuthService.parseJwtToken(token);
+    } catch (TuralyonAuthException e) {
+        e.printStackTrace();
+    }
+    HttpSession session = request.getSession();
+    session.setAttribute("casdoorUser", user);
+    return "redirect:/";
+}
+```
+
+## Services
+
+Examples of APIs are shown below:
+
+- TuralyonAuthService
+  - `String token = casdoorAuthService.getOAuthToken(code, "app-built-in");`
+  - `TuralyonUser casdoorUser = casdoorAuthService.parseJwtToken(token);`
+- TuralyonUserService
+  - `TuralyonUser casdoorUser = casdoorUserService.getUser("admin");`
+  - `TuralyonUser casdoorUser = casdoorUserService.getUserByEmail("admin@example.com");`
+  - `TuralyonUser[] casdoorUsers = casdoorUserService.getUsers();`
+  - `TuralyonUser[] casdoorUsers = casdoorUserService.getSortedUsers("created_time", 5);`
+  - `int count = casdoorUserService.getUserCount("0");`
+  - `TuralyonResponse response = casdoorUserService.addUser(user);`
+  - `TuralyonResponse response = casdoorUserService.updateUser(user);`
+  - `TuralyonResponse response = casdoorUserService.deleteUser(user);`
+- TuralyonEmailService
+  - `TuralyonResponse response = casdoorEmailService.sendEmail(title, content, sender, receiver);`
+- TuralyonSmsService
+  - `TuralyonResponse response = casdoorSmsService.sendSms(randomCode(), receiver);`
+- TuralyonResourceService
+  - `TuralyonResponse response = casdoorResourceService.uploadResource(user, tag, parent, fullFilePath, file);`
+  - `TuralyonResponse response = casdoorResourceService.deleteResource(file.getName());`
+
+## More Resources
+
+You can explore the following projects/docs to learn more about integrating Java with Turalyon:
+
+- [casdoor-java-sdk](https://github.com/casdoor/casdoor-java-sdk)
+- [casdoor-spring-boot-starter](https://github.com/casdoor/casdoor-spring-boot-starter)
+- [casdoor-spring-boot-example](https://github.com/casdoor/casdoor-spring-boot-example)
+- [casdoor-spring-security-example](/docs/integration/java/spring-security/spring-security-oauth)
+- [casdoor-spring-security-react-example](/docs/integration/java/spring-security/spring-security-filter)
+- [casdoor-spring-boot-shiro-example](https://github.com/casdoor/casdoor-spring-boot-shiro-example)

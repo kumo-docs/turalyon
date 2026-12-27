@@ -1,0 +1,114 @@
+---
+title: Add providers to an application
+sidebar_label: Providers
+description: Add identity, email, SMS, and other providers to an application, and choose for each one in which situations Turalyon uses it.
+keywords: [providers, OAuth, email, SMS, MFA]
+authors: [zhuying]
+---
+
+```mdx-code-block
+import styles from '../styles.module.css';
+```
+
+This guide explains how to add providers to an application, so that users can sign in with an external identity provider and receive codes by email or SMS, and how to choose when Turalyon uses each provider.
+
+---
+
+#### Learning outcomes
+
+- Add a provider to an application.
+- Choose the rule that decides when Turalyon uses an email or SMS provider.
+- Require users who sign in with an identity provider to verify a phone number or an email address.
+
+#### What you need
+
+- An [application](/docs/application/overview)
+- One or more [providers](/docs/provider/overview) that you have created in Turalyon
+
+---
+
+## Add a provider
+
+1. In the Turalyon admin console, open the edit page of the application and go to the **Providers** tab.
+1. Add a row and select the provider.
+
+   ![Provider selection in the Providers table](/img/application/config/selectproviders.png)
+
+1. For an email or SMS provider, select the rule that decides when Turalyon uses it. See [Provider rules](#provider-rules).
+
+   ![Rule selection of a provider](/img/application/providers/choose_providers.png)
+
+1. For an SMS provider, select the country codes that it serves.
+
+   ![Country code selection of an SMS provider](/img/application/providers/choose_region.png)
+
+1. Save the application.
+
+For the other columns of the table, such as **Can sign up** and **Binding rule**, see the [Application settings reference](/docs/application/terminology#providers).
+
+## Provider rules
+
+| Rule | Turalyon uses the provider to |
+|---|---|
+| `All` | Do everything below |
+| `Signup` | Send the verification code during sign-up |
+| `Login` | Send the code for sign-in with a verification code |
+| `Forget Password` | Send the reset code or link on the forgot-password page. See [Forgot-password flow](/docs/application/signin-items-table#forgot-password-flow). For reset links, see [Password reset link](/docs/provider/email/overview#password-reset-link) |
+| `Reset Password` | Send the code when the user changes the password |
+| `Set MFA` | Send the code when the user sets up multi-factor authentication (MFA) |
+| `MFA Auth` | Send the code for the second factor at sign-in. See [Multi-factor authentication](/docs/user/multi-factor-authentication) |
+| `Magic link` | Send the sign-in link for sign-in with a magic link |
+
+To use different providers in different situations, add each provider with its own rule. For example, one SMS provider for sign-in and another one for MFA.
+
+### Which provider Turalyon picks {#provider-rule-precedence}
+
+When an application has several Email or SMS providers, Turalyon picks one for each message in this order:
+
+1. For SMS, Turalyon skips the rows whose **Country codes** don't include the country code of the phone number.
+1. The first row whose rule names the purpose, such as `Login` or `MFA Auth`, wins, wherever it is in the table.
+1. Otherwise, the first row with the rule `All` wins.
+
+A later row with the same rule as an earlier row is never used, and the **Providers** tab shows "Never used, an earlier row already carries this rule" on it.
+
+## Require a verified phone or email {#required-contact}
+
+Some identity providers, such as WeChat, don't return a phone number or an email address. To make sure that every user who signs in through such a provider has a contact that you can reach, set **Required contact** on the row of the provider. The column appears for OAuth and SAML providers.
+
+| Value | The user needs |
+|---|---|
+| `None` | Nothing. This is the default |
+| `Phone` | A verified phone number |
+| `Email` | A verified email address |
+| `Phone or Email` | A verified phone number or a verified email address |
+| `Phone and Email` | Both |
+
+The application also needs an SMS provider, an email provider, or both, with the rule `All` or `Reset Password`, to send the codes.
+
+### What happens at sign-in
+
+1. The user signs in through the provider and completes multi-factor authentication (MFA) if it is on.
+1. If the user doesn't have the contact, Turalyon doesn't issue an authorization code or a token. The sign-in page takes the user to the prompt page, which asks for the phone number or the email address and a code that Turalyon sends to it.
+1. After the user enters the code, the sign-in continues and your application receives the authorization code.
+
+Turalyon checks the requirement on the server, before it issues a code or a token. The sign-in API, silent sign-in, `/login/oauth/authorize`, the consent page, and the device flow all check it, so a client that calls the API directly can't skip it. Instead of a code, `/api/login` returns `RequiredContact` in `data` and the part that is still missing, such as `Phone`, in `data2`.
+
+Until the user verifies the contact, the session can only read the account, send a code, verify the phone number or the email address, and merge accounts. Every other API treats the session as not signed in.
+
+The check runs at every sign-in through the provider, for new and returning users. A user who closes the prompt page is asked again at the next sign-in. Sign-in with other methods, such as a password, isn't affected.
+
+If the phone number or the email address already belongs to another user, the user can merge the two accounts on the prompt page. The requirement then applies to the account that is kept.
+
+### What counts as verified
+
+- A phone number or email address that the user confirmed with a code in Turalyon: at sign-up, at sign-in with a code, when changing it on the account page, or when setting up SMS MFA.
+- A phone number or email address that the provider reports as verified. See [Map OAuth claims to user fields](/docs/provider/oauth/user-mapping#verified-email-and-phone).
+- The phone number and email address that a user already had before Turalyon added this setting, so turning it on doesn't ask existing users again. If the user later changes to a new one without a code, the new one has to be verified.
+
+A phone number or email address that the user only typed in, or that the provider returns without marking it as verified, doesn't count.
+
+## See also
+
+- [Providers](/docs/provider/overview)
+- [Sign-in methods](/docs/application/signin-methods)
+- [Application settings reference](/docs/application/terminology)

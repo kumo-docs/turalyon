@@ -1,0 +1,262 @@
+---
+title: Spring Security OAuth
+description: "Use Turalyon as the OpenID Connect provider for a Spring Security application with spring-boot-starter-oauth2-client."
+keywords: [OIDC, Spring Security]
+authors: [wenxuan70]
+---
+
+Turalyon can use the OIDC protocol as an IDP to connect various applications. In this guide, we will use Spring Security as an example to show you how to use OIDC to connect to your applications.
+
+## Step 1: Deploy Turalyon
+
+Deploy Turalyon. See [Server installation](/docs/basic/server-installation). Ensure the server is running and you can open the login page and sign in as `built-in/admin` with the password that you set. See [Sign in to the admin console](/docs/basic/server-installation#sign-in).
+
+## Step 2. Configure Turalyon application
+
+1. Create a new Turalyon application or use an existing one.
+2. Add your redirect URL (You can find more details on how to obtain the redirect URL in the next section).
+   ![Turalyon Application Settings](/img/integration/appsetting_spring_security.png)
+3. Add the desired provider and fill in any additional settings.
+
+Note **Client ID** and **Client secret** from the application page for the next step. OIDC discovery: `http://<TURALYON_HOSTNAME>/.well-known/openid-configuration`.
+
+## Step 3. Configure Spring Security
+
+Spring Security natively supports OIDC.
+
+You can customize the settings of Spring Security OAuth2 Client:
+
+:::caution
+Replace the placeholders with your own Turalyon instance (Client ID, Client secret, etc.).
+:::
+
+````mdx-code-block
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+<Tabs
+  defaultValue="yml"
+  groupId="import-sdk"
+  values={[
+    { label: 'application.yml', value: 'yml', },
+    { label: 'application.properties', value: 'properties', },
+  ]
+}>
+
+<TabItem value="yml">
+
+```yml
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          casdoor:
+            client-id: <Client ID>
+            client-secret: <Client Secret>
+            scope: openid,profile,email
+            authorization-grant-type: authorization_code
+            redirect-uri: <Redirect URL>
+        provider:
+          casdoor:
+            issuer-uri: http://TURALYON_HOSTNAME
+            user-name-attribute: preferred_username
+```
+
+</TabItem>
+
+<TabItem value="properties">
+
+```properties
+spring.security.oauth2.client.registration.casdoor.client-id=<Client ID>
+spring.security.oauth2.client.registration.casdoor.client-secret=<Client Secret>
+spring.security.oauth2.client.registration.casdoor.scope=openid,profile,email
+spring.security.oauth2.client.registration.casdoor.authorization-grant-type=authorization_code
+spring.security.oauth2.client.registration.casdoor.redirect-uri=<Redirect URL>
+
+spring.security.oauth2.client.provider.casdoor.issuer-uri=http://TURALYON_HOSTNAME
+spring.security.oauth2.client.provider.casdoor.user-name-attribute=preferred_username
+```
+
+</TabItem>
+
+</Tabs>
+````
+
+With `issuer-uri`, Spring Boot reads Turalyon's discovery document at startup and fills in the authorization, token, userinfo (`/api/userinfo`) and JWKS endpoints. The value must match the `issuer` in that document. In Turalyon's userinfo, `preferred_username` is the user name and `name` is the display name.
+
+:::caution
+
+For the default situation of Spring Security, the `<Redirect URL>` should be like `http://<Your Spring Boot Application Endpoint>/<Servlet Prefix if it is configured>/login/oauth2/code/casdoor`, where `casdoor` is the registration ID.
+For example, in the following demo, the redirect URL should be `http://localhost:8080/login/oauth2/code/casdoor`.
+
+You should also configure this in the `casdoor` application.
+
+:::
+
+You can also customize the settings using `ClientRegistration` in your code. You can find the mapping [here](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/core.html#oauth2login-boot-property-mappings).
+
+## Step 4: Get Started with a Demo
+
+1. We can create a Spring Boot application.
+
+2. We can add a configuration that protects all endpoints except `/` and `/login**` for users to log in. Spring Security 6 removed `WebSecurityConfigurerAdapter`, so declare a `SecurityFilterChain` bean:
+
+    ```java
+    @Configuration
+    @EnableWebSecurity
+    public class UiSecurityConfig {
+
+        @Bean
+        SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+            http
+                .authorizeHttpRequests(auth -> auth
+                    .requestMatchers("/", "/login**").permitAll()
+                    .anyRequest().authenticated())
+                .oauth2Login(Customizer.withDefaults());
+            return http.build();
+        }
+    }
+    ```
+
+    For role mapping, logout from Turalyon, resource servers and Spring Cloud Gateway, see [Spring Boot SSO with OpenID Connect](/blog/spring-boot-sso-oidc).
+
+3. We can add a naive page for the user to log in.
+
+    ```html
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Spring OAuth Client Thymeleaf - 1</title>
+    <link rel="stylesheet"
+        href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" />
+    </head>
+    <body>
+        <nav
+            class="navbar navbar-expand-lg navbar-light bg-light shadow-sm p-3 mb-5">
+            <a class="navbar-brand" th:href="@{/foos/}">Spring OAuth Client
+                Thymeleaf - 1</a>
+        </nav>
+        <div class="container">
+            <label>Welcome!</label> <br /> <a th:href="@{/foos/}"
+                class="btn btn-primary">Login</a>
+        </div>
+    </body>
+    </html>
+    ```
+
+    When the user clicks the `login` button, they will be redirected to `casdoor`.
+
+4. Next, we can define our protected resources. We can expose an endpoint called `/foos` and a web page for display.
+
+    Data Model
+
+    ```java
+    public class FooModel {
+        private Long id;
+        private String name;
+
+        public FooModel(Long id, String name) {
+            super();
+            this.id = id;
+            this.name = name;
+        }
+        public Long getId() {
+            return id;
+        }
+        public void setId(Long id) {
+            this.id = id;
+        }
+        public String getName() {
+            return name;
+        }
+        public void setName(String name) {
+            this.name = name;
+        }
+    }
+    ```
+
+    Controller
+
+    ```java
+    @Controller
+    public class FooClientController {
+        @GetMapping("/foos")
+        public String getFoos(Model model) {
+            List<FooModel> foos = new ArrayList<>();
+            foos.add(new FooModel(1L, "a"));
+            foos.add(new FooModel(2L, "b"));
+            foos.add(new FooModel(3L, "c"));
+            model.addAttribute("foos", foos);
+            return "foos";
+        }
+    }
+    ```
+
+    Web page
+
+    ```html
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Spring OAuth Client Thymeleaf - 1</title>
+    <link rel="stylesheet"
+        href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" />
+    </head>
+    <body>
+        <nav
+            class="navbar navbar-expand-lg navbar-light bg-light shadow-sm p-3 mb-5">
+            <a class="navbar-brand" th:href="@{/foos/}">Spring OAuth Client
+                Thymeleaf -1</a>
+            <ul class="navbar-nav ml-auto">
+                <li class="navbar-text">Hi, <span sec:authentication="name">preferred_username</span>&nbsp;&nbsp;&nbsp;</li>
+            </ul>
+        </nav>
+        <div class="container">
+            <h1>All Foos:</h1>
+            <table class="table table-bordered table-striped">
+                <thead>
+                    <tr>
+                        <td>ID</td>
+                        <td>Name</td>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:if="${foos.empty}">
+                        <td colspan="4">No foos</td>
+                    </tr>
+                    <tr th:each="foo : ${foos}">
+                        <td>
+                            <span th:text="${foo.id}">ID</span>
+                        </td>
+                        <td>
+                            <span th:text="${foo.name}">Name</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </body>
+    </html>
+    ```
+
+:::caution
+
+All the web page templates should be placed under `resources/templates`.
+
+:::
+
+## Step 5: Try the demo!
+
+Open `/foos` in a browser; you are redirected to Turalyon’s login page. Sign in there or from the root page.
+
+If you visit your root page, you will see the Turalyon Application Setting.
+![Turalyon Application Setting](/img/integration/java/spring-security/spring_security_welcome.png)
+
+Click the `login` button and the page will redirect you to Turalyon's login page.
+![Turalyon Application Setting](/img/integration/java/spring-security/spring_security_casdoor.png)
+
+After logging in, the page will redirect you to `/foos`.
+![Turalyon Application Setting](/img/integration/java/spring-security/spring_security_resource.png)
